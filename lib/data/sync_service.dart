@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'device_identity_io.dart'
-    if (dart.library.js_interop) 'device_identity_web.dart'
-    as deviceIdentity;
+    if (dart.library.js_interop) 'device_identity_web.dart' as deviceIdentity;
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webdav_client/webdav_client.dart';
+
+const defaultWebDavUrl = 'https://dav.jianguoyun.com/dav/';
+const webSyncEndpoint = 'https://jx3-tasks-webdav.614420453.workers.dev/dav/';
 
 const defaultWebDavBackupPath = '/JX3Tasks/backup.json';
 
@@ -17,32 +19,21 @@ class SyncConfig {
     required this.password,
     required this.remotePath,
     this.autoSyncMinutes = 0,
-    this.proxyUrl = '',
-    this.proxyToken = '',
+    this.accessPassword = '',
   });
 
   final String url;
-  final String proxyUrl;
-  final String proxyToken;
+  final String accessPassword;
 
   String endpointFor({required bool web}) {
     if (!web) return url.trim();
-    final endpoint = Uri.tryParse(proxyUrl.trim());
-    if (endpoint == null ||
-        endpoint.scheme != 'https' ||
-        endpoint.host.isEmpty ||
-        endpoint.userInfo.isNotEmpty ||
-        endpoint.hasQuery ||
-        endpoint.hasFragment ||
-        endpoint.path != '/dav/' ||
-        proxyToken.trim().length < 32) {
-      throw const FormatException('网页版请配置 HTTPS 代理地址（以 /dav/ 结尾）和至少 32 位访问密钥');
+    if (url.trim() != defaultWebDavUrl) {
+      throw const FormatException('网页版同步仅支持坚果云默认 WebDAV 地址');
     }
-    if (Uri.tryParse(url.trim())?.toString() !=
-        'https://dav.jianguoyun.com/dav/') {
-      throw const FormatException('此代理仅支持坚果云默认 WebDAV 地址');
+    if (accessPassword.trim().isEmpty) {
+      throw const FormatException('请填写同步访问密码');
     }
-    return endpoint.toString();
+    return webSyncEndpoint;
   }
 
   final String username;
@@ -84,8 +75,7 @@ class SyncConflictSnapshot {
 }
 
 class SyncSettingsStore {
-  static const _proxyUrlKey = 'webdav.proxyUrl';
-  static const _proxyTokenKey = 'webdav.proxyToken';
+  static const _accessPasswordKey = 'webdav.accessPassword';
   static const _urlKey = 'webdav.url';
   static const _usernameKey = 'webdav.username';
   static const _passwordKey = 'webdav.password';
@@ -101,9 +91,12 @@ class SyncSettingsStore {
   Future<SyncConfig> load() async {
     final preferences = await SharedPreferences.getInstance();
     return SyncConfig(
-      proxyUrl: preferences.getString(_proxyUrlKey) ?? '',
-      proxyToken: preferences.getString(_proxyTokenKey) ?? '',
-      url: preferences.getString(_urlKey) ?? 'https://dav.jianguoyun.com/dav/',
+      accessPassword: preferences.getString(_accessPasswordKey) ??
+          preferences.getString('webdav.proxyToken') ??
+          '',
+      url: kIsWeb
+          ? defaultWebDavUrl
+          : preferences.getString(_urlKey) ?? defaultWebDavUrl,
       username: preferences.getString(_usernameKey) ?? '',
       password: preferences.getString(_passwordKey) ?? '',
       remotePath:
@@ -114,8 +107,10 @@ class SyncSettingsStore {
 
   Future<void> save(SyncConfig config) async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_proxyUrlKey, config.proxyUrl.trim());
-    await preferences.setString(_proxyTokenKey, config.proxyToken.trim());
+    await preferences.setString(
+        _accessPasswordKey, config.accessPassword.trim());
+    await preferences.remove('webdav.proxyUrl');
+    await preferences.remove('webdav.proxyToken');
     await preferences.setString(_urlKey, config.url.trim());
     await preferences.setString(_usernameKey, config.username.trim());
     await preferences.setString(_passwordKey, config.password);
@@ -216,12 +211,11 @@ class WebDavSyncService {
   static const maxRemoteBackups = 10;
   final SyncDeviceIdentityStore deviceIdentityStore = SyncDeviceIdentityStore();
 
-  Client _client(SyncConfig config) =>
-      newClient(
-          config.endpointFor(web: kIsWeb),
-          user: config.username.trim(),
-          password: config.password,
-        )
+  Client _client(SyncConfig config) => newClient(
+        config.endpointFor(web: kIsWeb),
+        user: config.username.trim(),
+        password: config.password,
+      )
         ..setConnectTimeout(10000)
         ..setSendTimeout(30000)
         ..setReceiveTimeout(30000)
@@ -229,7 +223,7 @@ class WebDavSyncService {
         // content type on newer versions, so declare it explicitly.
         ..setHeaders({
           'content-type': 'application/json; charset=utf-8',
-          if (kIsWeb) 'X-Proxy-Token': config.proxyToken.trim(),
+          if (kIsWeb) 'X-Proxy-Token': config.accessPassword.trim(),
         });
 
   Future<void> testConnection(SyncConfig config) async {
@@ -341,12 +335,10 @@ class WebDavSyncService {
   }
 
   String _timestamp(DateTime value) {
-    final date =
-        '${value.year.toString().padLeft(4, '0')}'
+    final date = '${value.year.toString().padLeft(4, '0')}'
         '${value.month.toString().padLeft(2, '0')}'
         '${value.day.toString().padLeft(2, '0')}';
-    final time =
-        '${value.hour.toString().padLeft(2, '0')}'
+    final time = '${value.hour.toString().padLeft(2, '0')}'
         '${value.minute.toString().padLeft(2, '0')}'
         '${value.second.toString().padLeft(2, '0')}'
         '${value.millisecond.toString().padLeft(3, '0')}'

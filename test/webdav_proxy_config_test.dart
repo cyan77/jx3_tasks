@@ -1,26 +1,59 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jx3_tasks/data/sync_service.dart';
+
 void main() {
-  SyncConfig config({String proxy = 'https://proxy.example/dav/'}) => SyncConfig(url: 'https://dav.jianguoyun.com/dav/', username: 'test', password: 'app-password', remotePath: '/JX3Tasks/backup.json', proxyUrl: proxy, proxyToken: 'a' * 40);
-  test('native stays direct; web validates HTTPS endpoint', () {
-    expect(config().endpointFor(web: false), 'https://dav.jianguoyun.com/dav/');
-    expect(config().endpointFor(web: true), 'https://proxy.example/dav/');
-    for (final proxy in ['', 'http://proxy.example/dav/', 'https://user:pass@proxy.example/dav/', 'https://proxy.example/dav/?url=bad', 'https://proxy.example/']) {
-      expect(() => config(proxy: proxy).endpointFor(web: true), throwsFormatException);
-    }
+  SyncConfig config(
+          {String password = 'sync-access-password',
+          String url = defaultWebDavUrl}) =>
+      SyncConfig(
+          url: url,
+          username: 'test',
+          password: 'app-password',
+          remotePath: '/JX3Tasks/backup.json',
+          accessPassword: password);
+  test('web uses built-in service with access password; native stays direct',
+      () {
+    expect(config().endpointFor(web: true), webSyncEndpoint);
+    expect(config().endpointFor(web: false), defaultWebDavUrl);
+    expect(config(password: '').endpointFor(web: false), defaultWebDavUrl);
+    expect(config(url: 'https://private.example/dav/').endpointFor(web: false),
+        'https://private.example/dav/');
+    expect(() => config(password: '').endpointFor(web: true),
+        throwsFormatException);
+    expect(
+        () => config(url: 'https://other.example/dav/').endpointFor(web: true),
+        throwsFormatException);
   });
-  test('legacy settings load; proxy settings persist', () async {
+  test('settings preserve account, backup path and sync access password',
+      () async {
     SharedPreferences.setMockInitialValues({});
     final store = SyncSettingsStore();
     final legacy = await store.load();
-    expect(legacy.proxyUrl, '');
+    expect(legacy.accessPassword, '');
     expect(() => legacy.endpointFor(web: true), throwsFormatException);
     await store.save(config());
     final loaded = await store.load();
-    expect(loaded.proxyUrl, config().proxyUrl);
-    expect(loaded.proxyToken, config().proxyToken);
+    expect(loaded.endpointFor(web: true), webSyncEndpoint);
+    expect(loaded.accessPassword, config().accessPassword);
     expect(loaded.remotePath, config().remotePath);
     expect(loaded.password, config().password);
+    expect(loaded.username, config().username);
+  });
+  test('old proxy config migrates without using user-controlled proxy URLs',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'webdav.proxyToken': 'old-access-password',
+      'webdav.proxyUrl': 'https://old.example/dav/'
+    });
+    final store = SyncSettingsStore();
+    final loaded = await store.load();
+    expect(loaded.accessPassword, 'old-access-password');
+    expect(loaded.endpointFor(web: true), webSyncEndpoint);
+    await store.save(loaded);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('webdav.proxyToken'), false);
+    expect(prefs.containsKey('webdav.proxyUrl'), false);
+    expect((await store.load()).accessPassword, 'old-access-password');
   });
 }
