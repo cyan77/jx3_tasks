@@ -1512,7 +1512,7 @@ void main() {
     expect(startOfMonth(date), DateTime(2026, 9));
   });
 
-  test('从全部任务标记次数任务会直接切换整体状态', () async {
+  test('从全部任务标记周期行为只记录当天一次', () async {
     SharedPreferences.setMockInitialValues({});
     final date = DateTime(2026, 9, 16);
     final task = TaskRecord(
@@ -1528,13 +1528,16 @@ void main() {
     final state = AppState(store);
 
     await state.setTaskCompleted(task, completed: true, date: date);
-    expect(store.tasks.single.isCompletedOn(date), isTrue);
+    expect(store.tasks.single.isCompletedOn(date), isFalse);
+    expect(store.tasks.single.completedDates, [dateKey(date)]);
+    await state.setTaskCompleted(task, completed: true, date: date);
+    expect(store.tasks.single.completedDates, [dateKey(date)]);
     await state.setTaskCompleted(
       store.tasks.single,
       completed: false,
       date: date,
     );
-    expect(store.tasks.single.isCompletedOn(date), isFalse);
+    expect(store.tasks.single.completedDates, isEmpty);
     state.dispose();
   });
 
@@ -1784,7 +1787,7 @@ void main() {
     state.dispose();
   });
 
-  test('behavior count can be edited directly within its period', () async {
+  test('behavior count edits cannot fabricate completion dates', () async {
     SharedPreferences.setMockInitialValues({});
     final task = TaskRecord(
       id: 'count-state',
@@ -1798,28 +1801,18 @@ void main() {
     final store = LocalStore()..tasks = [task];
     final state = AppState(store);
 
-    await state.setTaskCount(
-      task,
-      value: 3,
-      date: DateTime(2026, 9, 20),
-    );
-    expect(
-        store.tasks.single.countInRange(
-          DateTime(2026, 9, 14),
-          DateTime(2026, 9, 21),
-        ),
-        3);
-    await state.setTaskCount(
-      store.tasks.single,
-      value: 1,
-      date: DateTime(2026, 9, 20),
-    );
-    expect(
-        store.tasks.single.countInRange(
-          DateTime(2026, 9, 14),
-          DateTime(2026, 9, 21),
-        ),
-        1);
+    final date = DateTime(2026, 9, 20);
+    await state.setTaskCount(task, value: 3, date: date);
+    expect(store.tasks.single.completedDates, isEmpty);
+
+    await state.setTaskCount(store.tasks.single, value: 1, date: date);
+    expect(store.tasks.single.completedDates, [dateKey(date)]);
+
+    await state.setTaskCount(store.tasks.single, value: 2, date: date);
+    expect(store.tasks.single.completedDates, [dateKey(date)]);
+
+    await state.setTaskCount(store.tasks.single, value: 0, date: date);
+    expect(store.tasks.single.completedDates, isEmpty);
     state.dispose();
   });
 
