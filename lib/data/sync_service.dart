@@ -1,5 +1,7 @@
 import 'dart:convert';
-import 'dart:io' as io;
+import 'device_identity_io.dart'
+    if (dart.library.js_interop) 'device_identity_web.dart'
+    as deviceIdentity;
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -171,12 +173,7 @@ class SyncDeviceIdentityStore {
     final preferences = await SharedPreferences.getInstance();
     final saved = preferences.getString(_deviceNameKey);
     if (saved != null && saved.isNotEmpty) return saved;
-    final host = io.Platform.localHostname
-        .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-')
-        .replaceAll(RegExp(r'-+'), '-');
-    final name =
-        '${io.Platform.operatingSystem}-${host.isEmpty ? 'device' : host}'
-            .toLowerCase();
+    final name = deviceIdentity.defaultDeviceName();
     await preferences.setString(_deviceNameKey, name);
     return name;
   }
