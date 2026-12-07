@@ -801,8 +801,6 @@ class _TaskList extends StatelessWidget {
                 desktopMenuItem('complete',
                     checked ? Icons.undo_outlined : Icons.check_circle_outline,
                     checked ? '取消完成' : '标记完成'),
-                if (task.isCountTask && !task.hasQuantityTarget)
-                  desktopMenuItem('count', Icons.numbers_outlined, '设置当前次数'),
                 if (canCompleteForMultipleCharacters)
                   desktopMenuItem('group', Icons.group_outlined, '选择完成角色'),
                 const PopupMenuDivider(),
@@ -820,8 +818,6 @@ class _TaskList extends StatelessWidget {
                 if (value == 'complete') {
                   state.setTaskCompleted(task,
                       completed: !checked, date: date);
-                } else if (value == 'count') {
-                  _editTaskCount(context, state, task, count, date);
                 } else if (value == 'group') {
                   _showMultiCharacterCompletion(context, state, task, date);
                 } else if (value == 'edit' || value == 'edit-all') {
@@ -890,29 +886,15 @@ class _TaskList extends StatelessWidget {
                             deadlineColor: expiringSoon || overdue
                                 ? alertColor : null)
                         : task.isCountTask
-                            ? InkWell(
-                                borderRadius: BorderRadius.circular(4),
-                                onTap: () => _editTaskCount(
-                                  context,
-                                  state,
-                                  task,
-                                  count,
-                                  date,
-                                ),
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 2),
-                                  child: TaskMetaText(
-                                    taskCycleStatus(task, DateTime.now(),
-                                            dailyResetMinutes: state
-                                                    .gameForTask(task)
-                                                    ?.dailyResetMinutes ??
-                                                0) ??
-                                        _taskMeta(task, date),
-                                    deadlineColor: expiringSoon || overdue
-                                        ? alertColor : null,
-                                  ),
-                                ),
+                            ? TaskMetaText(
+                                taskCycleStatus(task, DateTime.now(),
+                                        dailyResetMinutes: state
+                                                .gameForTask(task)
+                                                ?.dailyResetMinutes ??
+                                            0) ??
+                                    _taskMeta(task, date),
+                                deadlineColor: expiringSoon || overdue
+                                    ? alertColor : null,
                               )
                             : TaskMetaText(_taskMeta(task, date),
                                 deadlineColor: expiringSoon || overdue
@@ -1181,49 +1163,7 @@ class _TaskList extends StatelessWidget {
     );
   }
 
-  Future<void> _editTaskCount(
-    BuildContext context,
-    AppState state,
-    TaskRecord task,
-    int value,
-    DateTime date,
-  ) async {
-    final controller = TextEditingController(text: '$value');
-    final nextValue = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('编辑当前行为次数'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: false),
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(labelText: '当前次数（0-${task.targetCount}）'),
-          onSubmitted: (text) {
-            final parsed = int.tryParse(text.trim());
-            if (parsed != null) Navigator.pop(dialogContext, parsed);
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = int.tryParse(controller.text.trim());
-              if (parsed != null) Navigator.pop(dialogContext, parsed);
-            },
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (nextValue != null) {
-      await state.setTaskCount(task, value: nextValue, date: date);
-    }
-  }
+
 }
 
 class _QuantityStepper extends StatelessWidget {
