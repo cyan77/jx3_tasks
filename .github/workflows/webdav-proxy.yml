@@ -1,0 +1,27 @@
+name: WebDAV proxy security tests
+on:
+  push:
+    paths: ['workers/webdav/**', '.github/workflows/webdav-proxy.yml']
+  pull_request:
+    paths: ['workers/webdav/**', '.github/workflows/webdav-proxy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/webdav
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+      - name: Check deployed proxy preflight and access restrictions
+        env:
+          PROXY_SMOKE_URL: https://jx3-tasks-webdav.614420453.workers.dev/dav/
+        run: node live-smoke.mjs
