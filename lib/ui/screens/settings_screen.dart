@@ -1,4 +1,4 @@
-import 'dart:io' as io;
+import 'package:flutter/foundation.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -80,7 +80,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                     ),
-                    if (io.Platform.isWindows || io.Platform.isMacOS) ...[
+                    if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.windows ||
+                        defaultTargetPlatform == TargetPlatform.macOS)) ...[
                       const SizedBox(height: 10),
                       _SettingCard(
                         icon: Icons.folder_open_outlined,
@@ -115,7 +116,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _open(context, CharactersScreen(state: state)),
                     ),
                     const SizedBox(height: 10),
-                    _SettingCard(
+                    if (!kIsWeb) _SettingCard(
                       icon: Icons.system_update_outlined,
                       title: '检查更新',
                       subtitle: _checkingForUpdates
@@ -222,7 +223,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _changeDataDirectory() async {
-    if (!io.Platform.isWindows && !io.Platform.isMacOS) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.windows &&
+            defaultTargetPlatform != TargetPlatform.macOS)) return;
     final selected = await FilePicker.getDirectoryPath(
       dialogTitle: '选择角色日程数据文件夹',
     );

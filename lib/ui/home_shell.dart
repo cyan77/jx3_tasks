@@ -34,7 +34,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    if (kReleaseMode) {
+    if (kReleaseMode && !kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkForUpdatesOnStart();
       });

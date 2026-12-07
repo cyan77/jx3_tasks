@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../data/sync_service.dart';
 import '../../state/app_state.dart';
@@ -523,6 +524,20 @@ class _SyncScreenState extends State<SyncScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (kIsWeb) ...[
+                          const _Panel(
+                            title: '网页版数据说明',
+                            subtitle: '任务默认保存在当前浏览器中，和桌面端本地数据相互独立。',
+                            child: Text(
+                              '更换浏览器或清理网站数据前，请先导出 JSON 备份。'
+                              'WebDAV 需要远端允许浏览器跨域访问（CORS）；若坚果云不支持，'
+                              '可在桌面端导出 JSON 后在这里导入。'
+                              '请不要在共享电脑上保存云盘密码。',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                         _buildWebDavPanel(),
                         if (widget.state.hasSyncConflict) ...[
                           const SizedBox(height: 14),

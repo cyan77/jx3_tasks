@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
+import 'data_file_io.dart'
+    if (dart.library.js_interop) 'data_file_web.dart' as dataFiles;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +21,7 @@ class LocalStore {
   String? get dataDirectory => _dataDirectory;
 
   static String dataFilePathFor(String directory) =>
-      '${Directory(directory).absolute.path}${Platform.pathSeparator}$dataFileName';
+      dataFiles.dataFilePathFor(directory);
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -28,11 +29,11 @@ class LocalStore {
       preferences.getString(_dataDirectoryKey),
     );
     if (_dataDirectory != null) {
-      final file = File(dataFilePathFor(_dataDirectory!));
-      if (!await file.exists()) {
-        throw StateError('找不到本地数据文件：${file.path}');
+      final path = dataFilePathFor(_dataDirectory!);
+      if (!await dataFiles.fileExists(path)) {
+        throw StateError('找不到本地数据文件：$path');
       }
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(await dataFiles.readFile(path));
       if (decoded is! Map) {
         throw const FormatException('本地数据文件格式无效');
       }
@@ -44,7 +45,14 @@ class LocalStore {
     final charactersJson = preferences.getString(_charactersKey);
     final tasksJson = preferences.getString(_tasksKey);
     if (charactersJson == null && tasksJson == null) {
-      _loadDemoData();
+      if (dataFiles.supportsFileDirectory) {
+        _loadDemoData();
+      } else {
+        // A new browser should not start with fictitious demo completion data.
+        games = [const Game(id: 'game-jx3', name: '剑网3')];
+        characters = [];
+        tasks = [];
+      }
       await save();
       return;
     }
@@ -71,9 +79,7 @@ class LocalStore {
 
   Future<void> save() async {
     if (_dataDirectory != null) {
-      final file = File(dataFilePathFor(_dataDirectory!));
-      await file.parent.create(recursive: true);
-      await file.writeAsString(exportJson(), flush: true);
+      await dataFiles.writeFile(dataFilePathFor(_dataDirectory!), exportJson());
       return;
     }
     final preferences = await SharedPreferences.getInstance();
@@ -116,18 +122,20 @@ class LocalStore {
   /// succeeds; if the app is interrupted during the operation, it continues
   /// using the old data.
   Future<void> migrateToDirectory(String directory) async {
+    if (!dataFiles.supportsFileDirectory) {
+      throw UnsupportedError('浏览器不能迁移数据文件夹，请使用 JSON 备份导入或导出');
+    }
     final normalized = _normalizeDirectory(directory);
     if (normalized == null) {
       throw const FormatException('请选择有效的数据文件夹');
     }
     if (normalized == _dataDirectory) return;
 
-    final target = File(dataFilePathFor(normalized));
-    if (await target.exists()) {
+    final targetPath = dataFilePathFor(normalized);
+    if (await dataFiles.fileExists(targetPath)) {
       throw StateError('目标文件夹已有角色日程数据，请选择空文件夹');
     }
-    await target.parent.create(recursive: true);
-    await target.writeAsString(exportJson(), flush: true);
+    await dataFiles.writeFile(targetPath, exportJson());
 
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_dataDirectoryKey, normalized);
@@ -161,10 +169,8 @@ class LocalStore {
     _migrateInboxGames();
   }
 
-  String? _normalizeDirectory(String? value) {
-    final trimmed = value?.trim() ?? '';
-    return trimmed.isEmpty ? null : Directory(trimmed).absolute.path;
-  }
+  String? _normalizeDirectory(String? value) =>
+      dataFiles.normalizeDirectory(value);
 
   void _migrateCharacterMetadata({required bool legacyGames}) {
     if (!legacyGames) return;
