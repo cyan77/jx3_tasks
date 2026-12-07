@@ -20,6 +20,8 @@ class SyncScreen extends StatefulWidget {
 }
 
 class _SyncScreenState extends State<SyncScreen> {
+  final proxyUrlController = TextEditingController();
+  final proxyTokenController = TextEditingController();
   final urlController = TextEditingController();
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
@@ -46,6 +48,8 @@ class _SyncScreenState extends State<SyncScreen> {
     final config = await settingsStore.load();
     if (!mounted) return;
     urlController.text = config.url;
+    proxyUrlController.text = config.proxyUrl;
+    proxyTokenController.text = config.proxyToken;
     usernameController.text = config.username;
     passwordController.text = config.password;
     pathController.text = config.remotePath;
@@ -58,12 +62,14 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   SyncConfig get _config => SyncConfig(
-        url: urlController.text,
-        username: usernameController.text,
-        password: passwordController.text,
-        remotePath: pathController.text,
-        autoSyncMinutes: autoSyncMinutes,
-      );
+    url: urlController.text,
+    proxyUrl: proxyUrlController.text,
+    proxyToken: proxyTokenController.text,
+    username: usernameController.text,
+    password: passwordController.text,
+    remotePath: pathController.text,
+    autoSyncMinutes: autoSyncMinutes,
+  );
 
   bool get _isConfigured => savedConfig?.isValid ?? false;
 
@@ -130,6 +136,8 @@ class _SyncScreenState extends State<SyncScreen> {
     final config = savedConfig;
     if (config != null) {
       urlController.text = config.url;
+      proxyUrlController.text = config.proxyUrl;
+      proxyTokenController.text = config.proxyToken;
       usernameController.text = config.username;
       passwordController.text = config.password;
       pathController.text = config.remotePath;
@@ -232,7 +240,8 @@ class _SyncScreenState extends State<SyncScreen> {
   Future<void> _exportConflictCopies() async {
     await _run(() async {
       final bytes = Uint8List.fromList(
-          utf8.encode(await widget.state.exportConflictBundle()));
+        utf8.encode(await widget.state.exportConflictBundle()),
+      );
       final savedPath = await FilePicker.saveFile(
         dialogTitle: '导出本地和云端冲突备份',
         fileName: 'role-schedule-conflict-backup.json',
@@ -246,36 +255,37 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Widget _buildConflictPanel() => _Panel(
-        title: '发现同步冲突',
-        status: '本地和云端都有改动',
-        subtitle: '系统已暂停自动上传。当前本地数据不会被覆盖，请选择一种处理方式；原云端版本也会保留。',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: busy ? null : _keepLocalConflict,
-              icon: const Icon(Icons.cloud_upload_outlined, size: 17),
-              label: const Text('保留本地并上传'),
-            ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : _useRemoteConflict,
-              icon: const Icon(Icons.cloud_download_outlined, size: 17),
-              label: const Text('使用云端版本'),
-            ),
-            TextButton.icon(
-              onPressed: busy ? null : _exportConflictCopies,
-              icon: const Icon(Icons.save_alt_outlined, size: 17),
-              label: const Text('导出两份数据'),
-            ),
-          ],
+    title: '发现同步冲突',
+    status: '本地和云端都有改动',
+    subtitle: '系统已暂停自动上传。当前本地数据不会被覆盖，请选择一种处理方式；原云端版本也会保留。',
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed: busy ? null : _keepLocalConflict,
+          icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+          label: const Text('保留本地并上传'),
         ),
-      );
+        OutlinedButton.icon(
+          onPressed: busy ? null : _useRemoteConflict,
+          icon: const Icon(Icons.cloud_download_outlined, size: 17),
+          label: const Text('使用云端版本'),
+        ),
+        TextButton.icon(
+          onPressed: busy ? null : _exportConflictCopies,
+          icon: const Icon(Icons.save_alt_outlined, size: 17),
+          label: const Text('导出两份数据'),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _exportLocal() async {
     await _run(() async {
-      final bytes =
-          Uint8List.fromList(utf8.encode(widget.state.exportBackup()));
+      final bytes = Uint8List.fromList(
+        utf8.encode(widget.state.exportBackup()),
+      );
       final savedPath = await FilePicker.saveFile(
         dialogTitle: '导出角色日程备份',
         fileName: 'game-tasks-backup.json',
@@ -289,10 +299,7 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Future<void> _importLocal() async {
-    final confirmed = await _confirm(
-      '导入并替换本地数据？',
-      '当前本地数据会被备份文件替换。建议先导出当前数据。',
-    );
+    final confirmed = await _confirm('导入并替换本地数据？', '当前本地数据会被备份文件替换。建议先导出当前数据。');
     if (!confirmed) return;
     await _run(() async {
       final result = await FilePicker.pickFiles(
@@ -355,153 +362,171 @@ class _SyncScreenState extends State<SyncScreen> {
       subtitle: editingConfig
           ? '使用坚果云的应用密码，不要填写网页登录密码；密码只保存在本机。'
           : _isConfigured
-              ? '${config!.username} · ${config.remotePath}'
-              : '配置后可自动备份，并在多个设备之间同步。',
+          ? '${config!.username} · ${config.remotePath}'
+          : '配置后可自动备份，并在多个设备之间同步。',
       child: editingConfig
           ? _buildConfigForm()
           : _isConfigured
-              ? _buildConfiguredActions(config!)
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    key: const ValueKey('configure-webdav'),
-                    onPressed: busy ? null : _editConfig,
-                    icon: const Icon(Icons.settings_outlined, size: 17),
-                    label: const Text('配置坚果云'),
-                  ),
-                ),
+          ? _buildConfiguredActions(config!)
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                key: const ValueKey('configure-webdav'),
+                onPressed: busy ? null : _editConfig,
+                icon: const Icon(Icons.settings_outlined, size: 17),
+                label: const Text('配置坚果云'),
+              ),
+            ),
     );
   }
 
   Widget _buildConfiguredActions(SyncConfig config) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        config.autoSyncMinutes == 0
+            ? '自动同步已关闭'
+            : '自动同步：${_autoSyncLabel(config.autoSyncMinutes)}',
+        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Text(
-            config.autoSyncMinutes == 0
-                ? '自动同步已关闭'
-                : '自动同步：${_autoSyncLabel(config.autoSyncMinutes)}',
-            style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+          FilledButton.icon(
+            onPressed: busy ? null : _upload,
+            icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+            label: const Text('上传备份'),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: busy ? null : _upload,
-                icon: const Icon(Icons.cloud_upload_outlined, size: 17),
-                label: const Text('上传备份'),
-              ),
-              OutlinedButton.icon(
-                onPressed: busy ? null : _refreshBackups,
-                icon: const Icon(Icons.refresh, size: 17),
-                label: const Text('刷新备份'),
-              ),
-              TextButton.icon(
-                key: const ValueKey('edit-webdav'),
-                onPressed: busy ? null : _editConfig,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('修改配置'),
-              ),
-            ],
+          OutlinedButton.icon(
+            onPressed: busy ? null : _refreshBackups,
+            icon: const Icon(Icons.refresh, size: 17),
+            label: const Text('刷新备份'),
+          ),
+          TextButton.icon(
+            key: const ValueKey('edit-webdav'),
+            onPressed: busy ? null : _editConfig,
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('修改配置'),
           ),
         ],
-      );
+      ),
+    ],
+  );
 
   Widget _buildConfigForm() => Column(
-        key: const ValueKey('webdav-config-form'),
-        children: [
-          TextField(
-            controller: urlController,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'WebDAV 地址',
-              hintText: 'https://dav.jianguoyun.com/dav/',
-            ),
+    key: const ValueKey('webdav-config-form'),
+    children: [
+      if (kIsWeb) ...[
+        TextField(
+          controller: proxyUrlController,
+          decoration: const InputDecoration(
+            labelText: 'Cloudflare 代理地址',
+            hintText: 'https://你的Worker.workers.dev/dav/',
+            helperText: '仅网页版使用。代理运营者能接触应用密码，请使用自己部署的代理。',
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: usernameController,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: '账号 / 邮箱'),
+        ),
+        TextField(
+          controller: proxyTokenController,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: '代理访问密钥',
+            helperText:
+                '至少 32 位，与 Worker 的 PROXY_TOKEN 一致。配置保存在此浏览器，请勿在公共设备保存。',
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: passwordController,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: '应用密码'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: pathController,
-            decoration: const InputDecoration(
-              labelText: '远程备份路径',
-              hintText: '/JX3Tasks/backup.json',
-              helperText: '例如 /JX3Tasks/backup.json',
-            ),
-          ),
-          const SizedBox(height: 10),
-          AppDropdownField<int>(
-            value: autoSyncMinutes,
-            label: '自动同步周期',
-            helperText: '仅在应用运行或回到前台时检查。',
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('关闭自动同步')),
-              DropdownMenuItem(value: 15, child: Text('每 15 分钟')),
-              DropdownMenuItem(value: 30, child: Text('每 30 分钟')),
-              DropdownMenuItem(value: 60, child: Text('每 1 小时')),
-              DropdownMenuItem(value: 360, child: Text('每 6 小时')),
-              DropdownMenuItem(value: 1440, child: Text('每天')),
-            ],
-            onChanged: busy
-                ? null
-                : (value) {
-                    if (value != null) {
-                      setState(() => autoSyncMinutes = value);
-                    }
-                  },
-          ),
-          const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton(
-                  onPressed: busy ? null : _saveConfig,
-                  child: const Text('保存配置'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : _testConnection,
-                  icon: const Icon(Icons.wifi_tethering, size: 17),
-                  label: const Text('测试并保存'),
-                ),
-                TextButton(
-                  onPressed: busy ? null : _cancelConfigEdit,
-                  child: const Text('取消'),
-                ),
-              ],
-            ),
-          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      TextField(
+        controller: urlController,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'WebDAV 地址',
+          hintText: 'https://dav.jianguoyun.com/dav/',
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: usernameController,
+        keyboardType: TextInputType.emailAddress,
+        decoration: const InputDecoration(labelText: '账号 / 邮箱'),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: passwordController,
+        obscureText: true,
+        decoration: const InputDecoration(labelText: '应用密码'),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: pathController,
+        decoration: const InputDecoration(
+          labelText: '远程备份路径',
+          hintText: '/JX3Tasks/backup.json',
+          helperText: '例如 /JX3Tasks/backup.json',
+        ),
+      ),
+      const SizedBox(height: 10),
+      AppDropdownField<int>(
+        value: autoSyncMinutes,
+        label: '自动同步周期',
+        helperText: '仅在应用运行或回到前台时检查。',
+        items: const [
+          DropdownMenuItem(value: 0, child: Text('关闭自动同步')),
+          DropdownMenuItem(value: 15, child: Text('每 15 分钟')),
+          DropdownMenuItem(value: 30, child: Text('每 30 分钟')),
+          DropdownMenuItem(value: 60, child: Text('每 1 小时')),
+          DropdownMenuItem(value: 360, child: Text('每 6 小时')),
+          DropdownMenuItem(value: 1440, child: Text('每天')),
         ],
-      );
+        onChanged: busy
+            ? null
+            : (value) {
+                if (value != null) {
+                  setState(() => autoSyncMinutes = value);
+                }
+              },
+      ),
+      const SizedBox(height: 14),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: busy ? null : _saveConfig,
+              child: const Text('保存配置'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy ? null : _testConnection,
+              icon: const Icon(Icons.wifi_tethering, size: 17),
+              label: const Text('测试并保存'),
+            ),
+            TextButton(
+              onPressed: busy ? null : _cancelConfigEdit,
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   String _autoSyncLabel(int minutes) => switch (minutes) {
-        15 => '每 15 分钟',
-        30 => '每 30 分钟',
-        60 => '每 1 小时',
-        360 => '每 6 小时',
-        1440 => '每天',
-        _ => '已关闭',
-      };
+    15 => '每 15 分钟',
+    30 => '每 30 分钟',
+    60 => '每 1 小时',
+    360 => '每 6 小时',
+    1440 => '每天',
+    _ => '已关闭',
+  };
 
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     return AnimatedBuilder(
       animation: widget.state,
@@ -551,37 +576,43 @@ class _SyncScreenState extends State<SyncScreen> {
                             child: backupsLoading
                                 ? const Padding(
                                     padding: EdgeInsets.symmetric(vertical: 8),
-                                    child:
-                                        LinearProgressIndicator(minHeight: 3),
+                                    child: LinearProgressIndicator(
+                                      minHeight: 3,
+                                    ),
                                   )
                                 : backups.isEmpty
-                                    ? const Text(
-                                        '暂无版本化备份，请先点击“上传备份”。',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: AppTheme.muted),
-                                      )
-                                    : Column(
-                                        children: [
-                                          for (var index = 0;
-                                              index < backups.length;
-                                              index++) ...[
-                                            if (index > 0)
-                                              const Divider(height: 1),
-                                            _RemoteBackupTile(
-                                              backup: backups[index],
-                                              isLatest: index == 0,
-                                              isCurrent: backups[index].path ==
-                                                  widget.state
-                                                      .currentRemoteBackupPath,
-                                              onRestore: busy
-                                                  ? null
-                                                  : () => _restoreBackup(
-                                                      backups[index]),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
+                                ? const Text(
+                                    '暂无版本化备份，请先点击“上传备份”。',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.muted,
+                                    ),
+                                  )
+                                : Column(
+                                    children: [
+                                      for (
+                                        var index = 0;
+                                        index < backups.length;
+                                        index++
+                                      ) ...[
+                                        if (index > 0) const Divider(height: 1),
+                                        _RemoteBackupTile(
+                                          backup: backups[index],
+                                          isLatest: index == 0,
+                                          isCurrent:
+                                              backups[index].path ==
+                                              widget
+                                                  .state
+                                                  .currentRemoteBackupPath,
+                                          onRestore: busy
+                                              ? null
+                                              : () => _restoreBackup(
+                                                  backups[index],
+                                                ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                           ),
                         ],
                         const SizedBox(height: 14),
@@ -594,14 +625,18 @@ class _SyncScreenState extends State<SyncScreen> {
                             children: [
                               FilledButton.icon(
                                 onPressed: busy ? null : _exportLocal,
-                                icon: const Icon(Icons.save_alt_outlined,
-                                    size: 17),
+                                icon: const Icon(
+                                  Icons.save_alt_outlined,
+                                  size: 17,
+                                ),
                                 label: const Text('导出备份'),
                               ),
                               OutlinedButton.icon(
                                 onPressed: busy ? null : _importLocal,
-                                icon: const Icon(Icons.folder_open_outlined,
-                                    size: 17),
+                                icon: const Icon(
+                                  Icons.folder_open_outlined,
+                                  size: 17,
+                                ),
                                 label: const Text('导入备份'),
                               ),
                             ],
@@ -629,7 +664,9 @@ class _SyncScreenState extends State<SyncScreen> {
                           Text(
                             '上次同步：${_formatTime(widget.state.lastSyncAt!)}',
                             style: const TextStyle(
-                                fontSize: 12, color: AppTheme.muted),
+                              fontSize: 12,
+                              color: AppTheme.muted,
+                            ),
                           ),
                         ],
                       ],
@@ -646,6 +683,8 @@ class _SyncScreenState extends State<SyncScreen> {
 
   @override
   void dispose() {
+    proxyUrlController.dispose();
+    proxyTokenController.dispose();
     urlController.dispose();
     usernameController.dispose();
     passwordController.dispose();
@@ -683,16 +722,20 @@ class _RemoteBackupTile extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
-      leading: const Icon(Icons.cloud_done_outlined,
-          size: 20, color: AppTheme.accent),
+      leading: const Icon(
+        Icons.cloud_done_outlined,
+        size: 20,
+        color: AppTheme.accent,
+      ),
       title: Row(
         children: [
           Expanded(
-            child: Text(backup.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            child: Text(
+              backup.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
           ),
           if (isCurrent) ...[
             const SizedBox(width: 6),
@@ -704,19 +747,20 @@ class _RemoteBackupTile extends StatelessWidget {
           ],
         ],
       ),
-      subtitle: Text('$modified$size',
-          style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
-      trailing: OutlinedButton(
-        onPressed: onRestore,
-        child: const Text('恢复'),
+      subtitle: Text(
+        '$modified$size',
+        style: const TextStyle(fontSize: 11, color: AppTheme.muted),
       ),
+      trailing: OutlinedButton(onPressed: onRestore, child: const Text('恢复')),
     );
   }
 
   String _formatDateTime(DateTime value) {
-    final date = '${value.year}/${value.month.toString().padLeft(2, '0')}/'
+    final date =
+        '${value.year}/${value.month.toString().padLeft(2, '0')}/'
         '${value.day.toString().padLeft(2, '0')}';
-    final time = '${value.hour.toString().padLeft(2, '0')}:'
+    final time =
+        '${value.hour.toString().padLeft(2, '0')}:'
         '${value.minute.toString().padLeft(2, '0')}';
     return '$date $time';
   }
@@ -740,8 +784,9 @@ class _BackupVersionBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color:
-            emphasized ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        color: emphasized
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerLow,
         border: Border.all(
           color: emphasized ? scheme.primary : scheme.outlineVariant,
         ),
@@ -752,8 +797,9 @@ class _BackupVersionBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 9,
           fontWeight: FontWeight.w600,
-          color:
-              emphasized ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+          color: emphasized
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
         ),
       ),
     );
@@ -761,11 +807,12 @@ class _BackupVersionBadge extends StatelessWidget {
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel(
-      {required this.title,
-      required this.subtitle,
-      required this.child,
-      this.status});
+  const _Panel({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.status,
+  });
 
   final String title;
   final String subtitle;
@@ -774,51 +821,53 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          border:
-              Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    width: double.infinity,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(7),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(title,
-                      style: Theme.of(context).textTheme.titleMedium),
-                ),
-                if (status != null)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: status == '已配置'
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : Theme.of(context).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      status!,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: status == '已配置'
-                            ? Theme.of(context).colorScheme.onPrimaryContainer
-                            : AppTheme.muted,
-                      ),
-                    ),
-                  ),
-              ],
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
-            const SizedBox(height: 4),
-            Text(subtitle,
-                style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
-            const SizedBox(height: 14),
-            child,
+            if (status != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: status == '已配置'
+                      ? Theme.of(context).colorScheme.primaryContainer
+                      : Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  status!,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: status == '已配置'
+                        ? Theme.of(context).colorScheme.onPrimaryContainer
+                        : AppTheme.muted,
+                  ),
+                ),
+              ),
           ],
         ),
-      );
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+        ),
+        const SizedBox(height: 14),
+        child,
+      ],
+    ),
+  );
 }

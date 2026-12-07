@@ -1,0 +1,10 @@
+name = "jx3-tasks-webdav"
+main = "worker.mjs"
+compatibility_date = "2026-12-07"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://cyan77.github.io"
+
+[observability]
+enabled = false
