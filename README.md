@@ -10,9 +10,9 @@
   [![Latest release](https://img.shields.io/github/v/release/cyan77/jx3_tasks?label=最新版&color=2f8f83)](https://github.com/cyan77/jx3_tasks/releases/latest)
   [![Build](https://img.shields.io/github/actions/workflow/status/cyan77/jx3_tasks/release-windows.yml?branch=main&label=构建)](https://github.com/cyan77/jx3_tasks/actions/workflows/release-windows.yml)
   ![Flutter](https://img.shields.io/badge/Flutter-3.47.4-54C5F8?logo=flutter&logoColor=white)
-  ![Platforms](https://img.shields.io/badge/平台-Android%20%7C%20Windows%20%7C%20macOS-5f7f75)
+  ![Platforms](https://img.shields.io/badge/平台-Web%20%7C%20Android%20%7C%20Windows%20%7C%20macOS-5f7f75)
 
-  [下载最新版](https://github.com/cyan77/jx3_tasks/releases/latest) · [查看更新记录](https://github.com/cyan77/jx3_tasks/releases) · [反馈问题](https://github.com/cyan77/jx3_tasks/issues)
+  [打开网页版](https://cyan77.github.io/jx3_tasks/) · [下载最新版](https://github.com/cyan77/jx3_tasks/releases/latest) · [查看更新记录](https://github.com/cyan77/jx3_tasks/releases) · [反馈问题](https://github.com/cyan77/jx3_tasks/issues)
 </div>
 
 ---
@@ -92,6 +92,18 @@
 - 支持本地 JSON 导入 / 导出，游戏、角色、任务和完成记录可整体迁移。
 - 新版本兼容旧数据与历史备份。
 
+## 网页版（无需自建服务器）
+
+网页版使用 Flutter Web 构建，部署在 GitHub Pages：
+
+**https://cyan77.github.io/jx3_tasks/**
+
+- 在仓库的 **Settings → Pages → Build and deployment** 选择 **GitHub Actions** 后，推送 `main` 会自动构建部署。
+- 首次打开网页版使用独立的空任务库；数据保存在**当前浏览器的本地存储**中，不会自动读取电脑桌面版的本地文件。请在“设置 → 同步与备份”中导入桌面版导出的 JSON 数据。
+- 重要：清除站点数据、换浏览器或使用隐私模式可能导致网页本地数据丢失；请定期导出 JSON 备份。
+- 支持尝试配置 WebDAV，但**只有 WebDAV 服务允许跨域 CORS 请求时**才可在浏览器内同步。坚果云等服务可能不支持跨域，失败时请改用 JSON 导入/导出。不要在公用电脑上保存 WebDAV 应用密码。
+- 网址公开可访问，但 GitHub Pages **不保存你的任务数据或 WebDAV 密码**；这些数据只保存在浏览器本地或你自己连接的 WebDAV 服务中。
+
 ## 下载与安装
 
 前往 [Releases](https://github.com/cyan77/jx3_tasks/releases/latest) 下载最新版：
@@ -135,6 +147,13 @@ flutter run
 ```bash
 flutter run -d windows
 flutter run -d macos
+flutter run -d chrome  # 网页版
+```
+
+构建 GitHub Pages 版本：
+
+```bash
+flutter build web --release --base-href /jx3_tasks/
 ```
 
 提交前检查：
