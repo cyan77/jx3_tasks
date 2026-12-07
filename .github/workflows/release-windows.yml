@@ -1,5 +1,5 @@
 name: Release desktop and mobile clients
-# Release builds are published under the version tag that triggered them.
+# Release builds are published when a new version is committed or a tag is pushed.
 
 on:
   workflow_dispatch:
@@ -13,6 +13,45 @@ permissions:
   contents: write
 
 jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check release version
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            version="$(sed -n 's/^version: *//p' pubspec.yaml | head -n 1)"
+            tag="v${version%%+*}"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          if [[ ! -f "docs/releases/$tag.md" ]]; then
+            echo "Missing release notes: docs/releases/$tag.md" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build-windows:
     runs-on: windows-latest
 
@@ -180,9 +219,11 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    # Branch pushes are trial builds. Only an explicit version tag may publish.
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-test')
+    # A new pubspec version on main publishes once after all builds succeed.
+    # Explicit version tags remain supported for manual release retries.
+    if: needs.release-check.outputs.publish == 'true' && !contains(needs.release-check.outputs.tag, '-test')
     needs:
+      - release-check
       - build-windows
       - build-android
       - build-macos
@@ -233,13 +274,13 @@ jobs:
         id: release_meta
         shell: bash
         run: |
-          notes="docs/releases/${{ github.ref_name }}.md"
+          notes="docs/releases/${{ needs.release-check.outputs.tag }}.md"
           title="$(sed -n 's/^# //p' "$notes" | head -n 1)"
           if [[ -z "$title" ]]; then
             echo "Release notes must start with a level-one heading." >&2
             exit 1
           fi
-          echo "title=${{ github.ref_name }} $title" >> "$GITHUB_OUTPUT"
+          echo "title=${{ needs.release-check.outputs.tag }} $title" >> "$GITHUB_OUTPUT"
           sed '0,/^# /{/^# /d;}' "$notes" > release-body.md
 
       # GitHub strips non-ASCII characters from the actual release asset name.
@@ -250,7 +291,7 @@ jobs:
         run: |
           asset_ids="$(
             gh api repos/${{ github.repository }}/releases --paginate \
-              --jq '.[] | select(.tag_name == "${{ github.ref_name }}") | .assets[].id'
+              --jq '.[] | select(.tag_name == "${{ needs.release-check.outputs.tag }}") | .assets[].id'
           )"
           for asset_id in $asset_ids; do
             gh api --method DELETE "repos/${{ github.repository }}/releases/assets/$asset_id"
@@ -259,7 +300,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ needs.release-check.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ steps.release_meta.outputs.title }}
           files: release-assets/*
