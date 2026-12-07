@@ -699,14 +699,23 @@ class AppState extends ChangeNotifier {
       );
       return;
     }
-    final completed = [...task.completedDates];
-    if (task.frequency == TaskFrequency.once) {
+    final currentTask = store.tasks[index];
+    final completed = [...currentTask.completedDates];
+    if (currentTask.isCountTask && !completed.contains(key) &&
+        currentTask.countInRange(
+          taskPeriodStart(currentTask, targetDate),
+          taskPeriodEnd(currentTask, targetDate),
+        ) >= currentTask.targetCount) {
+      return;
+    }
+    if (currentTask.frequency == TaskFrequency.once) {
       if (completed.isEmpty) {
         completed.add(key);
       } else {
         completed.clear();
       }
-    } else if (task.isCountTask || task.frequency == TaskFrequency.daily) {
+    } else if (currentTask.isCountTask ||
+        currentTask.frequency == TaskFrequency.daily) {
       if (completed.contains(key)) {
         completed.remove(key);
       } else {
@@ -721,7 +730,7 @@ class AppState extends ChangeNotifier {
     } else {
       completed.add(key);
     }
-    store.tasks[index] = task.copyWith(completedDates: completed);
+    store.tasks[index] = currentTask.copyWith(completedDates: completed);
     await _saveDataChange();
   }
 
@@ -785,6 +794,8 @@ class AppState extends ChangeNotifier {
     await _saveDataChange();
   }
 
+  /// Modify the count using a single real completion date, never
+  /// by inventing completion dates to fill a weekly or monthly target.
   Future<void> setTaskCount(
     TaskRecord task, {
     required int value,
@@ -796,18 +807,22 @@ class AppState extends ChangeNotifier {
     if (index < 0) return;
     final currentTask = store.tasks[index];
     if (!currentTask.isCountTask) return;
-    final periodStart = taskPeriodStart(currentTask, targetDate);
-    final periodEnd = taskPeriodEnd(currentTask, targetDate);
-    final current = currentTask.countInRange(periodStart, periodEnd);
-    final next = value.clamp(0, currentTask.targetCount).toInt();
-    if (next == current) return;
-
-    final completedDates = [...currentTask.completedDates];
-    _removeDatesInRange(completedDates, periodStart, periodEnd);
-    for (var offset = 0; offset < next; offset++) {
-      completedDates.add(dateKey(periodStart.add(Duration(days: offset))));
+    final key = dateKey(targetDate);
+    final dates = [...currentTask.completedDates];
+    final count = currentTask.countInRange(
+      taskPeriodStart(currentTask, targetDate),
+      taskPeriodEnd(currentTask, targetDate),
+    );
+    if (value == count + 1 &&
+        !dates.contains(key) &&
+        count < currentTask.targetCount) {
+      dates.add(key);
+    } else if (value == count - 1 && dates.contains(key)) {
+      dates.remove(key);
+    } else {
+      return;
     }
-    store.tasks[index] = currentTask.copyWith(completedDates: completedDates);
+    store.tasks[index] = currentTask.copyWith(completedDates: dates);
     await _saveDataChange();
   }
 
@@ -818,7 +833,28 @@ class AppState extends ChangeNotifier {
   }) async {
     final targetDate = date == null ? taskDateFor(task) : startOfDay(date);
     final index = store.tasks.indexWhere((item) => item.id == task.id);
-    if (index < 0 || task.isCompletedOn(targetDate) == completed) return;
+    if (index < 0) return;
+    final currentTask = store.tasks[index];
+    if (currentTask.isCountTask && !currentTask.hasQuantityTarget) {
+      final key = dateKey(targetDate);
+      final dates = [...currentTask.completedDates];
+      if (completed) {
+        if (dates.contains(key) ||
+            currentTask.countInRange(
+              taskPeriodStart(currentTask, targetDate),
+              taskPeriodEnd(currentTask, targetDate),
+            ) >= currentTask.targetCount) {
+          return;
+        }
+        dates.add(key);
+      } else {
+        if (!dates.remove(key)) return;
+      }
+      store.tasks[index] = currentTask.copyWith(completedDates: dates);
+      await _saveDataChange();
+      return;
+    }
+    if (currentTask.isCompletedOn(targetDate) == completed) return;
     if (task.hasQuantityTarget) {
       final progress = {...task.quantityProgress};
       final periodKey = task.quantityPeriodKey(targetDate);
@@ -987,7 +1023,12 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
       } else if (task.isCountTask || task.frequency == TaskFrequency.daily) {
-        if (completed && !completedDates.contains(key)) {
+        if (completed && !completedDates.contains(key) &&
+            (!task.isCountTask ||
+                task.countInRange(
+                  taskPeriodStart(task, date),
+                  taskPeriodEnd(task, date),
+                ) < task.targetCount)) {
           completedDates.add(key);
           changed = true;
         } else if (!completed && completedDates.remove(key)) {
