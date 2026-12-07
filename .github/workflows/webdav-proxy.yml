@@ -21,3 +21,7 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npx wrangler deploy --dry-run
+      - name: Check deployed proxy preflight and access restrictions
+        env:
+          PROXY_SMOKE_URL: https://jx3-tasks-webdav.614420453.workers.dev/dav/
+        run: node live-smoke.mjs
