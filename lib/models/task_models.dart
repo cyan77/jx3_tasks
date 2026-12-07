@@ -458,6 +458,8 @@ class TaskRecord {
       .map(DateTime.tryParse)
       .whereType<DateTime>()
       .where((date) => !date.isBefore(start) && date.isBefore(end))
+      .map(dateKey)
+      .toSet()
       .length;
 
   Map<String, dynamic> toJson() => {
