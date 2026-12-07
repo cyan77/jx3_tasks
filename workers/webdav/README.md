@@ -1,10 +1,10 @@
-# 坚果云 WebDAV Worker
+# 网页版坚果云同步服务
 
-仅网页版使用代理；Windows/macOS/Android 保持原地址直连。上游固定为 `https://dav.jianguoyun.com/dav/`，不能通过参数指定目标。代理保留 `/dav/` 前缀，使 PROPFIND 返回的 href 与 webdav_client 相容。
+网页版内置同步服务地址。用户打开 GitHub Pages，在同步页填写网站维护者提供的**同步访问密码**，再填自己的坚果云账号和应用密码即可；不需要 Cloudflare 账号，不需要填写代理地址。每个人的 Basic Auth 由坚果云验证，只访问各自有权限的数据。Windows/macOS/Android 仍然直接连接 WebDAV，不需要同步访问密码。
 
-## 部署
+## 网站维护者部署
 
-需要 Node 22、npm、Cloudflare 账号和已启用的 workers.dev 子域名，无需购买域名。
+需要 Node 22、npm、Cloudflare 账号和启用的 workers.dev 子域名。无需购买域名。
 
 ```
 cd workers/webdav
@@ -14,23 +14,30 @@ npx wrangler deploy
 npx wrangler secret put PROXY_TOKEN
 ```
 
-`login` 在浏览器请求 Cloudflare 官方 OAuth 授权；控制台登录本身不代表 CLI 已授权。若使用 API Token，最小范围为目标账号的 Workers Scripts Edit 和 Account Settings Read（启用子域名需要额外权限或在控制台操作）；自定义域名路由还需对应 Zone 的 Workers Routes Edit。不要将 Token 提交仓库。
+`PROXY_TOKEN` 是同步访问密码的服务器端 secret（保留此名称兼容旧版本），至少 16 字符，建议随机生成 20 字符以上。不要写进代码、wrangler.toml、构建参数或日志；用户在同步页输入，浏览器以 `X-Proxy-Token` 头发送，Worker 校验后丢弃这个头。前端代码只内置公开服务地址，没有内置密码。轮换密码用 `wrangler secret put PROXY_TOKEN`，用户更新同步页的密码；旧版本配置保存的代理密钥会迁移为同步访问密码，旧代理地址不再使用。旧版若已自定义代理地址，升级网页版将改用本站服务。
 
-为 `PROXY_TOKEN` 输入随机生成的至少 32 字符密钥（建议 32 个随机字节的十六进制表示）。该密钥不是坚果云密码。secret 未设置时所有请求返回 503，部署后才能访问。不要把 secret 放进 wrangler.toml、日志或 GitHub。默认仅允许 `https://cyan77.github.io`；本地开发使用独立 Worker 并修改 ALLOWED_ORIGIN，禁止通配符。Origin 没有 URL 路径，因此不能区分同一 GitHub Pages 域名下不同项目。
+官方 Wrangler OAuth 需要在浏览器单独同意；登录控制台不等于授权 CLI。若使用 API Token，部署目标账号至少需要 Workers Scripts Edit、Account Settings Read；自定义域名路由还需 Zone Workers Routes Edit，启用子域名可在控制台完成。不要提交任何 Cloudflare Token。部署时检查输出里有 IP_LIMITER 和 ACCOUNT_LIMITER 两个绑定，否则代理返回 503。
 
-网页版同步设置：保留坚果云地址 `https://dav.jianguoyun.com/dav/`；新增代理地址填写 `https://<worker>.<子域名>.workers.dev/dav/`，访问密钥与 secret 相同；账号、坚果云应用密码和备份路径保持原值。旧配置可继续加载，网页首次同步前需补填代理设置。桌面和移动端忽略代理配置。
+当前部署地址：`https://jx3-tasks-webdav.614420453.workers.dev/dav/`。换部署地址时更新 `lib/data/sync_service.dart` 的 `webSyncEndpoint` 和 CI 的 `PROXY_SMOKE_URL`，重新发布网页。默认只允许来源 `https://cyan77.github.io`；不允许通配符。同一 Origin 下的 GitHub Pages 项目无法通过 Origin 区分。若用户网络无法访问 workers.dev，需要维护者配置可访问的自定义域名；客户端无需注册 Cloudflare。
 
-## 安全与边界
+## 安全边界
 
-来源验证之外必须验证独立密钥；Origin 可被非浏览器伪造，CORS 本身不是鉴权。只转发 Basic Authorization 和少量 WebDAV 请求头，不转发 Cookie 或代理密钥；不跟随或向浏览器返回上游重定向，不返回 Set-Cookie，不记录凭证或请求内容；所有响应和上游请求禁缓存。运行时日志默认关闭。只部署自己信任的 Worker，代理运营者和 Cloudflare 可接触转发的应用密码。客户端配置沿用 SharedPreferences，浏览器本地存储不加密；不要在公共设备保存，勿使用坚果云主密码。
+Worker 必须校验独立访问密码，CORS 来源限制本身不是鉴权。固定上游为 `https://dav.jianguoyun.com/dav/`，不接受目标 URL 参数；只转发 Basic Authorization 及少量 WebDAV 请求头，不转发 Cookie、同步访问密码、Set-Cookie，不跟随或返回上游重定向。全程 HTTPS，请求和响应禁缓存，运行时日志默认关闭，异常消息不包含凭证。
 
-只支持 GET/HEAD/PROPFIND（Depth 0/1）/MKCOL/PUT/DELETE/OPTIONS。路径只接受 /dav/ 下资源，拒绝查询参数、双重编码及反斜线。访问密钥授权访问该坚果云账号可用的 DAV 路径，请勿分享。密钥泄露时用 `wrangler secret put PROXY_TOKEN` 轮换并更新浏览器配置。生产使用可额外配置 Cloudflare 限流；此实现没有跨请求速率限制或内容大小配额。
+允许 GET/HEAD/PROPFIND（Depth 0/1）/MKCOL/PUT/DELETE/OPTIONS；路径限制在 /dav/ 下，拒绝查询参数、反斜线、双重编码和越界路径；保留 /dav/ 使现有 webdav_client 的 PROPFIND 路径和自定义备份目录相容。
+
+按 Cloudflare 提供的 CF-Connecting-IP 限制每 IP 120 次/分钟，再按账号哈希限制每账号 60 次/分钟；IP 检查在密码校验前执行。超限返回 429、Retry-After: 60，故障时拒绝转发；OPTIONS 不消耗同步配额。账号限流键只保存账号的 SHA-256 摘要，不含密码。Cloudflare Rate Limiting 计数在各边缘位置近似生效，不是严格的全球配额或 DDoS 防护；分布式滥用仍需额外 WAF/预算监控。两个 namespace_id 需避免与同账号其他服务共用。
+
+同步服务运营者和 Cloudflare 可接触转发的坚果云应用密码。SharedPreferences/浏览器本地存储未加密，不要在公共设备保存；使用坚果云应用密码，不使用主密码。共享同步访问密码不授予任何人的坚果云权限，用户仍需自己的有效凭证。没有使用真实用户凭证做端到端验证。
 
 ## 验证
 
 ```
 npm test
 npx wrangler deploy --dry-run
+PROXY_SMOKE_URL=https://你的服务/dav/ node live-smoke.mjs
 ```
 
-Flutter：`flutter analyze --no-fatal-infos`、`flutter test`、`flutter build web --release --base-href /jx3_tasks/`。仓库 Actions 验证 Flutter 与代理测试。上线后用专用测试目录进行连接、上传、列表、下载、删除验证；不要用生产备份做破坏性测试。离线测试不代表已完成真实坚果云连接测试。
+仓库 Actions 验证 Worker 安全测试、部署打包和线上预检/无密码/错误来源/禁缓存。Flutter 验证：`flutter analyze --no-fatal-infos`、`flutter test`、`flutter build web --release --base-href /jx3_tasks/`。真实连接、上传、列表、下载、删除请用自己的测试账号和专用目录验证，不要用生产备份做破坏性测试。
+
+Cloudflare 限流文档：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
