@@ -5,6 +5,7 @@ assert.ok(url?.startsWith('https://'), 'PROXY_SMOKE_URL is required');
 const origin = 'https://cyan77.github.io';
 for (const [name, method, headers, status] of [
   ['preflight', 'OPTIONS', {Origin:origin, 'Access-Control-Request-Method':'PROPFIND', 'Access-Control-Request-Headers':'authorization,content-type,depth,x-proxy-token,accept-charset'}, 204],
+  ['OPTIONS preflight', 'OPTIONS', {Origin:origin, 'Access-Control-Request-Method':'OPTIONS', 'Access-Control-Request-Headers':'authorization,content-type,x-proxy-token'}, 204],
   ['missing key', 'GET', {Origin:origin}, 403],
   ['wrong origin', 'GET', {Origin:'https://evil.example'}, 403],
 ]) {

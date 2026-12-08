@@ -6,7 +6,7 @@ globalThis.crypto ??= webcrypto;
 const env = {ALLOWED_ORIGIN:'https://cyan77.github.io', PROXY_TOKEN:'t'.repeat(40), IP_LIMITER:{limit:async()=>({success:true})}, ACCOUNT_LIMITER:{limit:async()=>({success:true})}};
 const headers = {Origin:env.ALLOWED_ORIGIN, Authorization:'Basic dXNlcjpwYXNz', 'X-Proxy-Token':env.PROXY_TOKEN, 'CF-Connecting-IP':'192.0.2.1'};
 const req = (method, path='/dav/JX3Tasks/a.json', extra={}) => new Request('https://proxy.example'+path, {method, headers:{...headers,...extra}});
-for (const method of ['GET','HEAD','PUT','DELETE','MKCOL','PROPFIND']) {
+for (const method of ['GET','HEAD','PUT','DELETE','MKCOL','PROPFIND','OPTIONS']) {
   test(method+' forwards only fixed upstream and safe headers', async () => {
     let called = false;
     const result = await handle(req(method, undefined, {Cookie:'secret'}), env, async (url, init) => {
@@ -26,7 +26,7 @@ test('preflight requires no credentials and validates method and headers',async(
   const r=await handle(new Request('https://p/dav/',{method:'OPTIONS',headers:{Origin:env.ALLOWED_ORIGIN,'Access-Control-Request-Method':'PROPFIND','Access-Control-Request-Headers':'authorization,depth,x-proxy-token,accept-charset'}}),env);
   assert.equal(r.status,204);
   assert.equal((await handle(req('OPTIONS', '/dav/', {'Access-Control-Request-Method':'POST'}),env)).status,405);
-  assert.equal((await handle(req('OPTIONS', '/dav/', {'Access-Control-Request-Headers':'cookie'}),env)).status,403);
+  assert.equal((await handle(req('OPTIONS', '/dav/', {'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'cookie'}),env)).status,403);
 });
 test('rejects missing config, secret, bad origin, auth and unsafe paths before fetch',async()=>{
   const never=()=>assert.fail('must not fetch');
@@ -74,6 +74,33 @@ test('missing limiter or limiter error fails closed',async()=>{
 });
 test('preflight does not require or spend a password/IP/account allowance',async()=>{
   const never={limit:async()=>assert.fail('preflight must not call limiter')};
-  const r=await handle(req('OPTIONS'),{...env,IP_LIMITER:never,ACCOUNT_LIMITER:never},()=>assert.fail('must not forward'));
+  const r=await handle(req('OPTIONS',undefined,{'Access-Control-Request-Method':'OPTIONS'}),{...env,IP_LIMITER:never,ACCOUNT_LIMITER:never},()=>assert.fail('must not forward'));
   assert.equal(r.status,204);
+});
+
+test('initial unauthenticated DAV request advertises a browser-readable Basic challenge', async()=>{
+  const r=await handle(req('PROPFIND',undefined,{Authorization:''}),env,()=>assert.fail('initial request must not reach upstream'));
+  assert.equal(r.status,401);
+  assert.match(r.headers.get('www-authenticate'),/^Basic /);
+  assert.match(r.headers.get('access-control-expose-headers'),/WWW-Authenticate/i);
+  assert.equal(r.headers.get('access-control-allow-origin'),env.ALLOWED_ORIGIN);
+});
+test('upstream authentication rejection also preserves Basic retry challenge',async()=>{
+  const r=await handle(req('PROPFIND'),env,async()=>new Response(null,{status:401}));
+  assert.equal(r.status,401);
+  assert.match(r.headers.get('www-authenticate'),/^Basic /);
+  assert.match(r.headers.get('access-control-expose-headers'),/WWW-Authenticate/i);
+});
+
+test('browser can preflight actual OPTIONS before backup download',async()=>{
+  const r=await handle(new Request('https://p/dav/JX3Tasks/backup.json',{method:'OPTIONS',headers:{Origin:env.ALLOWED_ORIGIN,'Access-Control-Request-Method':'OPTIONS','Access-Control-Request-Headers':'authorization,content-type,x-proxy-token'}}),env,()=>assert.fail('preflight must not reach upstream'));
+  assert.equal(r.status,204);
+  assert.match(r.headers.get('access-control-allow-methods'),/OPTIONS/);
+});
+test('real OPTIONS is authenticated and forwarded rather than answered as preflight',async()=>{
+  assert.equal((await handle(req('OPTIONS',undefined,{Authorization:''}),env,()=>assert.fail('no auth'))).status,401);
+  assert.equal((await handle(req('OPTIONS',undefined,{'X-Proxy-Token':''}),env,()=>assert.fail('no access password'))).status,403);
+  let seen=false;
+  const r=await handle(req('OPTIONS'),env,async(url,init)=>{seen=true;assert.equal(init.method,'OPTIONS');return new Response(null,{status:200});});
+  assert.ok(seen);assert.equal(r.status,200);
 });
