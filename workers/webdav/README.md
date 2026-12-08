@@ -41,3 +41,9 @@ PROXY_SMOKE_URL=https://你的服务/dav/ node live-smoke.mjs
 仓库 Actions 验证 Worker 安全测试、部署打包和线上预检/无密码/错误来源/禁缓存。Flutter 验证：`flutter analyze --no-fatal-infos`、`flutter test`、`flutter build web --release --base-href /jx3_tasks/`。真实连接、上传、列表、下载、删除请用自己的测试账号和专用目录验证，不要用生产备份做破坏性测试。
 
 Cloudflare 限流文档：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+
+## WebDAV 客户端兼容
+
+webdav_client 首次请求不发送认证头，Worker 的 401 必须携带 WWW-Authenticate: Basic，且通过 Access-Control-Expose-Headers 暴露给浏览器，才能触发认证重试。
+
+该库在下载和上传前会主动发送 OPTIONS。仅带 Access-Control-Request-Method 的 OPTIONS 是浏览器预检（返回 204）；不带该头的实际 OPTIONS 必须通过访问密码、IP 限流、Basic Auth 检查后转发，上游成功返回 200。预检也必须允许请求方法 OPTIONS。否则可能出现能列目录但不能恢复或上传的问题。

@@ -12,11 +12,15 @@ export async function handle(request, env, send = fetch) {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   const headers = new Headers({'Cache-Control': 'no-store, private', 'Pragma': 'no-cache', 'Vary': 'Origin', 'X-Content-Type-Options': 'nosniff'});
-  const reply = (status, body = null) => new Response(body, {status, headers});
+  const reply = (status, body = null) => {
+    // webdav_client starts without Authorization and retries Basic only after a challenge.
+    if (status === 401) headers.set('WWW-Authenticate', 'Basic realm="Jianguoyun WebDAV"');
+    return new Response(body, {status, headers});
+  };
   if (!env.PROXY_TOKEN || env.PROXY_TOKEN.length < 16 || !env.ALLOWED_ORIGIN || !env.IP_LIMITER || !env.ACCOUNT_LIMITER) return reply(503);
   if (url.protocol !== 'https:' || origin !== env.ALLOWED_ORIGIN) return reply(403);
   headers.set('Access-Control-Allow-Origin', origin);
-  headers.set('Access-Control-Expose-Headers', 'ETag, Last-Modified, Content-Type, DAV, Allow, Retry-After');
+  headers.set('Access-Control-Expose-Headers', 'ETag, Last-Modified, Content-Type, DAV, Allow, Retry-After, WWW-Authenticate');
   if (!methods.includes(request.method)) return reply(405);
   // Same /dav/ prefix as upstream keeps PROPFIND href paths compatible with webdav_client.
   if (!url.pathname.startsWith('/dav/') || url.search || url.hash) return reply(400);
@@ -24,10 +28,10 @@ export async function handle(request, env, send = fetch) {
     const path = decodeURIComponent(url.pathname);
     if (/[\\\x00-\x1f\x7f%]/.test(path) || path.split('/').some(p => p === '.' || p === '..') || path.includes('//')) return reply(400);
   } catch { return reply(400); }
-  if (request.method === 'OPTIONS') {
+  if (request.method === 'OPTIONS' && request.headers.has('Access-Control-Request-Method')) {
     const method = request.headers.get('Access-Control-Request-Method');
     const requested = (request.headers.get('Access-Control-Request-Headers') || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-    if (method && (!methods.includes(method) || method === 'OPTIONS')) return reply(405);
+    if (!methods.includes(method)) return reply(405);
     if (requested.some(h => !allowedHeaders.includes(h))) return reply(403);
     headers.set('Access-Control-Allow-Methods', methods.join(', '));
     headers.set('Access-Control-Allow-Headers', allowedHeaders.join(', '));
@@ -78,6 +82,7 @@ export async function handle(request, env, send = fetch) {
     for (const name of ['content-type', 'etag', 'last-modified', 'dav', 'allow']) {
       if (response.headers.has(name)) headers.set(name, response.headers.get(name));
     }
+    if (response.status === 401) headers.set('WWW-Authenticate', 'Basic realm="Jianguoyun WebDAV"');
     return new Response(response.body, {status: response.status, headers});
   } catch { return reply(502); }
 }
