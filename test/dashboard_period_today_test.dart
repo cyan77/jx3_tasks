@@ -17,6 +17,31 @@ class FixedDayState extends AppState {
 }
 
 void main() {
+  testWidgets('undated once tasks do not appear in Today or its pending count', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    TaskRecord once(String id, DateTime? due) => TaskRecord(
+      id:id, templateId:id, title:id, characterId:'c', frequency:TaskFrequency.once,
+      createdAt:day.subtract(const Duration(days:1)), dueDate:due,
+    );
+    final store = LocalStore()
+      ..games = const [Game(id:'g', name:'游戏')]
+      ..characters = const [Character(id:'c', gameId:'g', account:'', name:'测试角色', occupation:'', color:0xff2f7d72)]
+      ..tasks = [
+        once('无截止日期', null),
+        once('有截止日期', day.add(const Duration(days:3))),
+        TaskRecord(id:'daily', templateId:'daily', title:'每日任务', characterId:'c', frequency:TaskFrequency.daily, createdAt:day.subtract(const Duration(days:1))),
+      ];
+    final state = FixedDayState(store);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:DashboardScreen(state:state))));
+    await tester.pumpAndSettle();
+    expect(find.text('无截止日期'), findsNothing);
+    expect(find.text('有截止日期'), findsOneWidget);
+    expect(find.text('每日任务'), findsOneWidget);
+    expect(find.text('2 个待办'), findsOneWidget);
+    expect(store.tasks.any((task)=>task.title=='无截止日期'), true);
+  });
+
   for (final frequency in [TaskFrequency.weeklyCount, TaskFrequency.monthlyCount]) {
     testWidgets('$frequency shows unfinished period tasks in Today and updates after completion', (tester) async {
       SharedPreferences.setMockInitialValues({});

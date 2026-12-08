@@ -507,7 +507,8 @@ List<TaskRecord> _todayTasks(
             !task.isDoneOn(today) &&
             !task.isCompletedOn(today);
       }
-      return state.hasTaskStartedBy(task, today) && task.isVisibleOn(today);
+      return task.dueDate != null &&
+          state.hasTaskStartedBy(task, today) && task.isVisibleOn(today);
     }).toList();
 
 List<TaskRecord> _periodTasks(
