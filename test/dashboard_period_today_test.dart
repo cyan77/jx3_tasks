@@ -39,6 +39,7 @@ void main() {
     expect(find.text('有截止日期'), findsOneWidget);
     expect(find.text('每日任务'), findsOneWidget);
     expect(find.text('2 个待办'), findsOneWidget);
+    expect(find.text('1 个角色 · 2 个今日待办'), findsOneWidget);
     expect(store.tasks.any((task)=>task.title=='无截止日期'), true);
   });
 
@@ -69,12 +70,14 @@ void main() {
       expect(find.text('周期已满'), findsOneWidget);
       expect(find.text('尚未开始'), findsNothing);
       expect(find.text('1 个待办'), findsOneWidget); // Not counted twice across sections.
+      expect(find.text('1 个角色 · 1 个今日待办'), findsOneWidget);
       await tester.tap(find.byType(TaskCheck).first);
       await tester.pumpAndSettle();
       expect(find.text('还差一次'), findsOneWidget); // Leaves Today, stays in cycle overview.
       expect(store.tasks.first.isDoneOn(day), true);
       expect(store.tasks.first.isCompletedOn(day), true);
       expect(find.text('1 个待办'), findsNothing);
+      expect(find.text('1 个角色 · 0 个今日待办'), findsOneWidget);
       // Undoing today's record brings the task back to Today.
       await state.setTaskCompleted(store.tasks.first, completed:false, date:day);
       await tester.pumpAndSettle();
