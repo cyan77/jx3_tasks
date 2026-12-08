@@ -502,7 +502,11 @@ List<TaskRecord> _todayTasks(
       if (task.frequency == TaskFrequency.daily) {
         return state.hasTaskStartedBy(task, today);
       }
-      if (task.frequency != TaskFrequency.once) return false;
+      if (task.frequency != TaskFrequency.once) {
+        return state.hasTaskStartedBy(task, today) &&
+            !task.isDoneOn(today) &&
+            !task.isCompletedOn(today);
+      }
       return state.hasTaskStartedBy(task, today) && task.isVisibleOn(today);
     }).toList();
 
@@ -525,10 +529,13 @@ List<TaskRecord> _pendingTasksForCharacter(
   DateTime today,
 ) {
   final tasks = state.tasksForCharacter(character.id);
-  return [
+  return {
     ..._todayTasks(state, tasks, today),
     ..._periodTasks(state, tasks, today),
-  ].where((task) => !task.isCompletedOn(today)).toList();
+  }.where((task) =>
+      !task.isCompletedOn(today) &&
+      (!task.isCountTask || task.hasQuantityTarget || !task.isDoneOn(today)))
+      .toList();
 }
 
 bool _shouldShowCharacter(
