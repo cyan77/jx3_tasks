@@ -188,16 +188,13 @@ class _HomeGameSelector extends StatelessWidget with _SyncActions {
     final selected = state.selectedGame;
     final lastSyncAt = state.lastSyncAt?.toLocal();
     final scheme = Theme.of(context).colorScheme;
-    final unfinishedTasks = state.allTasksForSelectedGame
-        .where((task) => !task.isCompletedOn(state.taskDateFor(task)))
-        .toList();
-    final visibleCharacterIds = state.characters.map((item) => item.id).toSet();
-    final characterCount = unfinishedTasks
-        .map((task) => task.characterId)
-        .where(visibleCharacterIds.contains)
-        .toSet()
-        .length;
-    final taskCount = unfinishedTasks.length;
+    final characterCount = state.characters.length;
+    final taskCount = state.characters.fold<int>(
+      0,
+      (total, character) => total + _pendingTasksForCharacter(
+        state, character, state.currentTaskDate,
+      ).length,
+    );
     final menuColor =
         Color.lerp(scheme.surface, scheme.primaryContainer, 0.32)!;
     return Padding(
@@ -369,7 +366,7 @@ class _HomeGameSelector extends StatelessWidget with _SyncActions {
           Padding(
             padding: const EdgeInsets.only(left: 14),
             child: Text(
-              '$characterCount 个角色 · $taskCount 个任务',
+              '$characterCount 个角色 · $taskCount 个今日待办',
               key: const ValueKey('home-game-counts'),
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 10, color: AppTheme.muted),

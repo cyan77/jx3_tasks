@@ -2560,7 +2560,7 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('home game summary counts only unfinished tasks', (tester) async {
+  testWidgets('home game summary counts only character daily pending tasks', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final store = LocalStore()
       ..games = const [Game(id: 'game-jx3', name: '剑网3')]
@@ -2623,7 +2623,7 @@ void main() {
     await tester.pumpWidget(Jx3TasksApp(store: store));
     await tester.pump();
 
-    expect(find.text('1 个角色 · 2 个任务'), findsOneWidget);
+    expect(find.text('2 个角色 · 0 个今日待办'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
