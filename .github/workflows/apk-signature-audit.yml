@@ -1,0 +1,23 @@
+name: Audit published APK signatures
+on:
+  push:
+    branches: [codex/apk-signature-audit]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: android-actions/setup-android@v3
+      - name: Compare published APK certificates
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "build-tools;35.0.0" >/dev/null
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for tag in v0.5.25 v0.5.24 v0.5.23 v0.5.22 v0.5.21 v0.5.20 v0.5.19 v0.5.18; do
+            curl -fsSL --retry 2 "https://github.com/cyan77/jx3_tasks/releases/download/$tag/RoleSchedule-Android.apk" -o "$tag.apk"
+            echo "VERSION $tag"
+            "$tools/apksigner" verify --print-certs "$tag.apk"
+            "$tools/aapt" dump badging "$tag.apk" | head -1 || true
+          done
