@@ -59,7 +59,10 @@ class DashboardScreen extends StatelessWidget {
     }
     final allTasks = state.tasksForCharacter(character.id);
     final todayTasks = _todayTasks(state, allTasks, today)
-      ..sort((a, b) => _compareTasks(a, b, today));
+      ..sort((a, b) {
+        final order = _frequencyOrder(a.frequency).compareTo(_frequencyOrder(b.frequency));
+        return order != 0 ? order : _compareTasks(a, b, today);
+      });
     final periodTasks = _periodTasks(state, allTasks, today)
       ..sort((a, b) => _compareTasks(a, b, today));
     final doneToday =
@@ -1251,6 +1254,13 @@ class _QuantityStepper extends StatelessWidget {
     if (nextValue != null) onSetValue?.call(nextValue);
   }
 }
+
+int _frequencyOrder(TaskFrequency frequency) => switch (frequency) {
+  TaskFrequency.daily => 0,
+  TaskFrequency.weekly || TaskFrequency.weeklyCount => 1,
+  TaskFrequency.monthly || TaskFrequency.monthlyCount => 2,
+  TaskFrequency.once => 3,
+};
 
 int _compareTasks(TaskRecord a, TaskRecord b, DateTime taskDate) {
   final aDone = a.isCompletedOn(taskDate);
