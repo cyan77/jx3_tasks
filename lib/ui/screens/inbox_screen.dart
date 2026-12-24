@@ -25,7 +25,7 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget build(BuildContext context) {
     final desktop = MediaQuery.sizeOf(context).width >= 800;
     final tasks = [...state.inboxTasks]
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     final visibleIds = tasks.map((task) => task.id).toSet();
     selectedTaskIds.removeWhere((id) => !visibleIds.contains(id));
     final selectionMode = selectedTaskIds.isNotEmpty;
