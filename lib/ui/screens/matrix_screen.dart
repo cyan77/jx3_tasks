@@ -20,6 +20,10 @@ enum _TemplateCompletion { unassigned, incomplete, partial, complete }
 
 enum _ArchiveFilter { active, archived, all }
 
+DateTime _templateCreatedAt(List<TaskRecord> tasks) => tasks
+    .map((task) => task.createdAt)
+    .reduce((a, b) => a.isBefore(b) ? a : b);
+
 class MatrixScreen extends StatefulWidget {
   const MatrixScreen({required this.state, super.key});
   final AppState state;
@@ -92,7 +96,7 @@ class _MatrixScreenState extends State<MatrixScreen> {
                 task.tags.any((tag) => tag.toLowerCase().contains(normalized))) ||
             characterNames.any((name) => name.contains(normalized));
       }).toList()
-        ..sort((a, b) => a.first.title.compareTo(b.first.title));
+        ..sort((a, b) => _templateCreatedAt(a).compareTo(_templateCreatedAt(b)));
       _filteredTemplateIds =
           matches.map((tasks) => tasks.first.templateId).toList();
     }

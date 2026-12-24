@@ -1262,15 +1262,8 @@ int _frequencyOrder(TaskFrequency frequency) => switch (frequency) {
   TaskFrequency.once => 3,
 };
 
-int _compareTasks(TaskRecord a, TaskRecord b, DateTime taskDate) {
-  final aDone = a.isCompletedOn(taskDate);
-  final bDone = b.isCompletedOn(taskDate);
-  if (aDone != bDone) return aDone ? 1 : -1;
-  if (a.dueDate == null && b.dueDate != null) return 1;
-  if (a.dueDate != null && b.dueDate == null) return -1;
-  final dueComparison = a.dueDate?.compareTo(b.dueDate!) ?? 0;
-  return dueComparison != 0 ? dueComparison : a.title.compareTo(b.title);
-}
+int _compareTasks(TaskRecord a, TaskRecord b, DateTime taskDate) =>
+    a.createdAt.compareTo(b.createdAt);
 
 String _taskMeta(TaskRecord task, DateTime date) {
   final parts = <String>[task.frequency.label];
