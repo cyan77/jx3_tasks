@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jx3_tasks/data/sync_service.dart';
 
@@ -24,6 +25,14 @@ void main() {
     expect(
         () => config(url: 'https://other.example/dav/').endpointFor(web: true),
         throwsFormatException);
+  });
+  test('web authenticates on the first request without a challenge', () {
+    final headers = config().headersFor(web: true);
+    expect(headers['Authorization'],
+        'Basic ${base64Encode(utf8.encode('test:app-password'))}');
+    expect(headers['X-Proxy-Token'], 'sync-access-password');
+    expect(config().headersFor(web: false).containsKey('Authorization'), isFalse);
+    expect(config().headersFor(web: false).containsKey('X-Proxy-Token'), isFalse);
   });
   test('settings preserve account, backup path and sync access password',
       () async {

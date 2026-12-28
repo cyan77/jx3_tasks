@@ -25,6 +25,15 @@ class SyncConfig {
   final String url;
   final String accessPassword;
 
+  Map<String, String> headersFor({required bool web}) => {
+    'content-type': 'application/json; charset=utf-8',
+    if (web) ...{
+      'X-Proxy-Token': accessPassword.trim(),
+      // Browser clients cannot rely on a native WebDAV auth challenge.
+      'Authorization': 'Basic ${base64Encode(utf8.encode('${username.trim()}:$password'))}',
+    },
+  };
+
   String endpointFor({required bool web}) {
     if (!web) return url.trim();
     if (url.trim() != defaultWebDavUrl) {
@@ -221,10 +230,7 @@ class WebDavSyncService {
         ..setReceiveTimeout(30000)
         // webdav_client uploads a streamed byte body. Dio cannot infer its
         // content type on newer versions, so declare it explicitly.
-        ..setHeaders({
-          'content-type': 'application/json; charset=utf-8',
-          if (kIsWeb) 'X-Proxy-Token': config.accessPassword.trim(),
-        });
+        ..setHeaders(config.headersFor(web: kIsWeb));
 
   Future<void> testConnection(SyncConfig config) async {
     if (!config.isValid) {

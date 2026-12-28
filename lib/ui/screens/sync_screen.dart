@@ -80,7 +80,15 @@ class _SyncScreenState extends State<SyncScreen> {
     try {
       await action();
     } catch (error) {
-      _showFeedback('操作失败：$error', error: true);
+      final message = error.toString();
+      final webConnectionFailure = kIsWeb &&
+          (message.contains('XMLHttpRequest') ||
+           message.contains('connection error'));
+      _showFeedback(webConnectionFailure
+          ? '无法连接网页版同步服务。请检查网络是否能访问同步服务；'
+            '也可能是服务端跨域预检未通过。此错误不能确定为账号密码错误，'
+            '可先使用安装版同步或导出本地备份。'
+          : '操作失败：$error', error: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }
